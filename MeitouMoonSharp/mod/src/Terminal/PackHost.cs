@@ -44,6 +44,23 @@ public sealed class PackHost
 
     readonly Dictionary<string, (string Owner, IReadOnlyList<HostFunction> Functions)> _extensions = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>What a permission lets a pack do, in words a player can judge (shown by /packs &lt;id&gt; and when a start is refused).</summary>
+    public static string PermissionText(string cap) => cap.ToLowerInvariant() switch
+    {
+        "commands" => "add console commands",
+        "timers" => "run things after a delay or on a repeat (game time)",
+        "timers.many" => "use many more timers and event handlers",
+        "events" => "react to day, hour, hits and knock-outs",
+        "world.read" => "read the hour, the day, your cats and your squad",
+        "world.scan" => "look at nearby characters, doors and buildings",
+        "world.control" => "give orders, open and lock doors (at most 16 actions a tick)",
+        "pack.save" => "keep its own data in your save",
+        "camera.read" => "read where the camera is looking",
+        "ui.hud" => "draw text, bars and buttons on screen",
+        "world.items" => "list items and cats, and give or remove items and cats",
+        _ => "use a feature another mod added",
+    };
+
     bool IsKnownPermission(string cap) => SafePermissions.Contains(cap) || _extensions.ContainsKey(cap);
 
     /// <summary>Register a C# extension capability (e.g. from another Meitou mod). Packs must declare it in pack.json and be approved via /allow.</summary>
@@ -109,6 +126,7 @@ public sealed class PackHost
         public LuaBox? Box;
         public bool Running;
         public string? Error;
+        public string? LastFault;   // why the pack was last switched off by a guard stop (kept after Stop, shown by /packs <id>)
         public int ActionsThisTick;
         public bool CanSave;
         public bool ManyTimers;   // holds `timers.many`: the larger caps (T1)
@@ -272,6 +290,33 @@ public sealed class PackHost
         _packs.Values.OrderBy(p => p.Manifest.Id, StringComparer.OrdinalIgnoreCase)
             .Select(p => (p.Manifest, p.Running, p.Error, (IReadOnlyList<string>)p.Commands)).ToList();
 
+    /// <summary>The detail lines of one pack for /packs &lt;id&gt;: state, permissions, what it registered, what it cost, why it stopped.</summary>
+    public IReadOnlyList<string>? Describe(string id)
+    {
+        Discover();
+        if (!_packs.TryGetValue(id, out var p)) return null;
+        var m = p.Manifest;
+        var lines = new List<string>
+        {
+            $"{m.Id} v{m.Version} by {m.Author} ({m.Source}): {(p.Running ? "running" : "stopped")}",
+            $"  {m.Name}: {m.Description}",
+            $"  asks for: {string.Join(", ", m.EffectivePermissions)}",
+        };
+        var miss = MissingPermissions(m);
+        foreach (var c in miss) lines.Add($"  not yet approved: {c}: {PermissionText(c)}");
+        if (miss.Count > 0) lines.Add($"  run /allow {m.Id} all to approve");
+        if (p.Running)
+        {
+            int handlers = p.Events.Values.Sum(v => v.Count);
+            lines.Add($"  commands: {(p.Commands.Count > 0 ? string.Join(", ", p.Commands.Select(c => "/" + c)) : "none")}; timers {p.Timers.Count}/{(p.ManyTimers ? ManyTimers : MaxTimers)}; handlers {handlers}/{(p.ManyTimers ? ManyHandlers : MaxHandlers)}");
+            if (p.Box is { } b)
+                lines.Add($"  cost: last call {b.LastCallInstructions} of {b.Limits.InstructionsPerCall} instructions, {b.Calls} calls, {b.TotalInstructions} instructions in all, last call created ~{b.LastCallBytes} bytes");
+        }
+        if (p.LastFault != null) lines.Add($"  last fault: {p.LastFault}");
+        else if (p.Error != null) lines.Add($"  last error: {p.Error}");
+        return lines;
+    }
+
     public IReadOnlyList<(string Name, string PackId)> RegisteredCommands() =>
         _commands.Where(kv => !kv.Key.Contains(':')).OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
             .Select(kv => (kv.Key, kv.Value.Pack.Manifest.Id)).ToList();
@@ -288,7 +333,7 @@ public sealed class PackHost
             return (false, $"pack '{id}' requests unsupported permission(s): {string.Join(", ", unsupported)}");
         var missing = MissingPermissions(p.Manifest);
         if (missing.Count > 0)
-            return (false, $"pack '{id}' needs permission approval ({string.Join(", ", missing)}): run /allow {id} all");
+            return (false, $"pack '{id}' needs your approval to: {string.Join("; ", missing.Select(PermissionText))} ({string.Join(", ", missing)}). Run /allow {id} all to approve.");
 
         var granted = new HashSet<string>(reqPerms, StringComparer.OrdinalIgnoreCase);
 
@@ -400,6 +445,11 @@ public sealed class PackHost
     {
         if (!_packs.TryGetValue(id, out var p)) return (false, $"unknown pack '{id}'");
         if (p.Running && p.CanSave && p.Box is { Faulted: false }) SavePackState(p);
+        if (p.Box is { Faulted: true } fb)
+        {
+            p.LastFault = $"{fb.Fault}: {fb.FaultDetail} (tick {fb.FaultTick}, {fb.Calls} calls, {fb.TotalInstructions} instructions)";
+            p.Error ??= p.LastFault;
+        }
         _hud?.ClearPack(p.Manifest.Id);
         var mine = _commands.Where(kv => ReferenceEquals(kv.Value.Pack, p)).Select(kv => kv.Key).ToList();
         foreach (var k in mine) _commands.Remove(k);

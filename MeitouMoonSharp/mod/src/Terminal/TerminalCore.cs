@@ -235,7 +235,7 @@ public sealed class ReplCore
             case "/config": Config(arg); break;
             case "/reset": _block.Clear(); _host.ResetLua(); Out("Lua state reset.", Ink.Dim); Status = "reset"; break;
             case "/cancel": _block.Clear(); Out("multi-line buffer is empty.", Ink.Dim); Status = "ready"; break;
-            case "/packs": ListPacks(); break;
+            case "/packs": if (arg.Length > 0) PackDetail(arg.Trim()); else ListPacks(); break;
             case "/start": PackOp(arg, "start"); break;
             case "/stop": PackOp(arg, "stop"); break;
             case "/restart": PackOp(arg, "restart"); break;
@@ -266,7 +266,7 @@ public sealed class ReplCore
         Out("  /reset             a fresh Lua state", Ink.Text);
         Out("  /battle [fight]    animated FF-style turn-based battle: hungry, dust, beak", Ink.Text);
         Out("  /crawlers          clickable Cat Crawlers bar game window (scripts/crawlers.lua)", Ink.Text);
-        Out("  /packs             list Lua packs; /start, /stop, /restart, /allow, /revoke <pack>", Ink.Text);
+        Out("  /packs             list Lua packs (/packs <id>: cost, permissions, last fault); /start, /stop, /restart, /allow, /revoke <pack>", Ink.Text);
         Out(KenshiLuaRetired
             ? "  /kl [list|stop|revoke]  the old KenshiLua layer (retired: Meitou 0.24.0+ runs KenshiLua mods itself)"
             : "  /kl [list|allow|start|stop|revoke]  KenshiLua mods (scripts/init/*.lua) on Meitou before 0.24.0", Ink.Text);
@@ -295,6 +295,14 @@ public sealed class ReplCore
             string p = miss.Count > 0 ? $" [needs /allow: {string.Join(", ", miss)}]" : "";
             Out($"  {m.Id,-18} {st,-8} v{m.Version} ({m.Source}) by {m.Author}{c}{p}", Ink.Text);
         }
+    }
+
+    void PackDetail(string id)
+    {
+        if (Packs is null) { Out("packs are not enabled here", Ink.Dim); return; }
+        var lines = Packs.Describe(id);
+        if (lines is null) { Out($"unknown pack '{id}' (see /packs)", Ink.Error); return; }
+        foreach (var l in lines) Out(l, l.Contains("fault") || l.Contains("error") ? Ink.Error : Ink.Text);
     }
 
     void PackOp(string arg, string op)

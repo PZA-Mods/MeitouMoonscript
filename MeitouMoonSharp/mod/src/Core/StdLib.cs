@@ -1,4 +1,4 @@
-// MeitouMoonscript: vetted, pure-Lua 5.2 standard helpers (`lib.tween`, `lib.fsm`). Author: PZA. Licence: GPLv3 or later.
+// MeitouMoonscript: vetted, pure-Lua 5.2 standard helpers (`lib.tween`, `lib.fsm`, `lib.bump`, `lib.task`). Author: PZA. Licence: GPLv3 or later.
 //
 // Compiled once per LuaBox by the host (before any script runs, outside user budgets; scripts still have no `load` or `require`, claim C4).
 // Pure Lua only -> zero new C# functions on the C4 reach list, 100% deterministic (C6), and `lib.fsm` stores plain data tables that
@@ -265,7 +265,28 @@ function BWorld:move(item, goalX, goalY, filter)
   return x, y, cols, #cols
 end
 
-lib = { tween = tween, fsm = fsm, bump = bump }
+-- lib.task: a pack's coroutine that waits in game hours. Built on `after`, so it needs the "timers" permission, counts against the
+-- pack's timer cap (a waiting task holds one timer), runs under the pack's budgets and keeps the pack deterministic.
+-- A task is NOT saved (a coroutine is not plain data): start tasks again in on_load, or keep what matters in `state`.
+local task = {}
+local function step(co, ...)
+  local ok, h = coroutine.resume(co, ...)
+  if not ok then error(h, 0) end
+  if coroutine.status(co) ~= "suspended" then return end
+  if type(h) ~= "number" or h ~= h then h = 0 end
+  if h < 0.01 then h = 0.01 end
+  if after(h, function() step(co) end) == nil then error("lib.task: no timer left to wait on (the pack's timer cap); the task stopped", 0) end
+end
+function task.spawn(fn, ...)
+  if type(fn) ~= "function" then error("lib.task.spawn(fn, ...) expects a function", 2) end
+  if type(after) ~= "function" then error("lib.task needs the 'timers' permission in pack.json", 2) end
+  local co = coroutine.create(fn)
+  step(co, ...)
+  return co
+end
+function task.wait(hours) return coroutine.yield(tonumber(hours) or 0) end
+
+lib = { tween = tween, fsm = fsm, bump = bump, task = task }
 """;
 
     /// <summary>Installs `lib.tween`, `lib.fsm`, and `lib.bump` into a freshly built sandboxed Script (called by LuaBox before attaching the debugger).</summary>

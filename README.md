@@ -2,7 +2,7 @@
 
 ![MeitouMoonscript](docs/media/cover.jpg)
 
-> **Version 0.12.0** · Meitou `>=0.20.1` · ScriptHost API **1** · MoonSharp 3.0.0-beta.1 · Mod id `pza.moonscript`
+> **Version 0.13.0** · Meitou `>=0.20.1` · ScriptHost API **1** · MoonSharp 3.0.0-beta.1 · Mod id `pza.moonscript`
 
 | Hotkey / Command | What |
 |---|---|
@@ -31,6 +31,11 @@ Meitou with no add-on.
 So from 0.12.0 Moonscript's own KenshiLua layer is **retired** on Meitou 0.24.0 and later: it never starts there (`/kl` only lists and
 stops), so no mod runs twice. It stays, frozen, for Meitou 0.20.1 to 0.23.x. What Moonscript is for now: the Lua add-on other mods can
 use (packs, permissions, the Shift+Y console, `IScriptHost`, `IPackExtensionHost`).
+
+**0.13.0: a kit for pack authors.** `/packs <id>` shows what a pack asks for (each permission in plain words), what it registered, what its
+last call cost and, if a guard stopped it, why and at which tick (that reason is now kept after the stop). `lib.task.spawn(fn)` and
+`lib.task.wait(hours)` give a pack coroutines that wait in game hours (built on `after`; not saved, start them in `on_load`). New:
+`docs/pack-template/` (copy-and-edit pack) and `docs/pack.schema.json` (editor completion for `pack.json`).
 
 **0.12.0: pack state is per save.** A pack's `pack.save()` state (and the old layer's save bag) now lives in each save's own Meitou mod
 data, not in one `pack_states` folder per install: a new game starts clean, and loading a save gives each pack that save's state

@@ -105,11 +105,13 @@ public static class PzaPortrait
         if (host is null || renderer is null) missing.Add("GameHost / CharacterRenderer");
         else
         {
-            s_gather = AccessTools.Method(host, "GatherPortraitKeys", [renderer]);
-            s_portraitKey = AccessTools.Method(host, "PortraitKey", [typeof(CharacterId)]);
+            // GameHost's own up to Meitou 0.26.3-nightly.20261205; the nightly .2 moved both to the CharacterFeed in host.Characters (same shape)
+            s_gather = PzaHostShape.Find(host, "GatherPortraitKeys", [renderer], out s_gatherVia);
+            s_portraitKey = PzaHostShape.Find(host, "PortraitKey", [typeof(CharacterId)], out s_keyVia, typeof(long));
+            s_host = host;
             s_requests = AccessTools.Property(renderer, "PortraitRequests");
-            if (s_gather is null) missing.Add("GameHost.GatherPortraitKeys");
-            if (s_portraitKey is null) missing.Add("GameHost.PortraitKey");
+            if (s_gather is null) missing.Add("GameHost.GatherPortraitKeys (or the character feed's)");
+            if (s_portraitKey is null) missing.Add("GameHost.PortraitKey (or the character feed's)");
             if (s_requests?.PropertyType != typeof(List<PortraitRequest>)) missing.Add("CharacterRenderer.PortraitRequests");
             s_cell = Const(renderer, "PortraitCell", 256);
             s_columns = Const(renderer, "PortraitColumns", 16);
@@ -135,11 +137,20 @@ public static class PzaPortrait
         t.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static) is { IsLiteral: true } f && f.GetRawConstantValue() is int v ? v : fallback;
 
     static int s_logged;
+    static MemberInfo? s_gatherVia, s_keyVia;
+    static Type? s_host;
 
     static void GatherPrefix(object __instance, object? characters)
     {
         if (characters is null || s_requests?.GetValue(characters) is not List<PortraitRequest> requests) return;
-        try { AddRequests(requests, id => (long)s_portraitKey!.Invoke(__instance, [id])!, Serial); }
+        try
+        {
+            // the key's owner: the patched instance when it holds the method (either layout), else reached from the game host
+            object? keyOwner = s_portraitKey!.DeclaringType!.IsInstanceOfType(__instance) ? __instance
+                : PzaHostShape.Owner(PzaHostShape.HostOf(__instance, s_host!) ?? __instance, s_keyVia);
+            if (keyOwner is null) return;
+            AddRequests(requests, id => (long)s_portraitKey.Invoke(keyOwner, [id])!, Serial);
+        }
         catch (Exception e) { Guard.Fault("faces", "portrait requests", e); }
     }
 

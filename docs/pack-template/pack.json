@@ -1,0 +1,11 @@
+{
+  "$schema": "../pack.schema.json",
+  "id": "my-pack",
+  "name": "My Pack",
+  "author": "YourName",
+  "version": "0.1.0",
+  "side": "ui",
+  "entry": "main.lua",
+  "permissions": ["commands", "events"],
+  "description": "One line shown in /packs"
+}

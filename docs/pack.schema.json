@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MeitouMoonscript pack.json",
+  "type": "object",
+  "required": ["id", "entry"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$", "description": "Unique lowercase id; the name used by /start, /stop, /allow." },
+    "name": { "type": "string" },
+    "author": { "type": "string" },
+    "version": { "type": "string" },
+    "side": { "type": "string", "description": "Where the pack runs; ui (the default) is the interface side." },
+    "entry": { "type": "string", "description": "Lua file inside the pack folder (no .., no links)." },
+    "description": { "type": "string" },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Default when omitted: commands, timers, world.read. Third-party packs need /allow.",
+      "items": {
+        "anyOf": [
+          { "enum": ["commands", "timers", "timers.many", "events", "world.read", "world.scan", "world.control", "pack.save", "camera.read", "ui.hud", "world.items"] },
+          { "type": "string", "description": "A capability another C# mod registered (IPackExtensionHost.RegisterPackCapability)." }
+        ]
+      }
+    }
+  }
+}

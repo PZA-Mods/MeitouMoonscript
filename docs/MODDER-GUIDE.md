@@ -27,6 +27,10 @@ mods/
 
 MeitouMoonscript automatically discovers every `pack.json` under `<mods>/<AnyMod>/moonscript/<pack>/`.
 
+### Quick start
+
+Copy [`docs/pack-template/`](pack-template/) to `<mods>/<YourMod>/moonscript/<your-id>/`, change the `id`, and run `/start <your-id>`. Editors that read JSON Schema complete `pack.json` from [`pack.schema.json`](pack.schema.json). After an edit, `/restart <id>` reloads the pack. `/packs <id>` shows what it asks for, what it registered, what its last call cost and, if a guard stopped it, why and when.
+
 ### `pack.json` Schema
 
 ```json
@@ -199,6 +203,12 @@ All helpers in `lib` are pure Lua 5.2, 100% deterministic, and safe inside the s
   - `w:add(item, x, y, width, height)`, `w:remove(item)`, `w:update(item, x, y, width, height)`, `w:getRect(item)`, `w:hasItem(item)`
   - `local hits, n = w:queryRect(x, y, width, height, filter)`
   - `local ax, ay, cols, len = w:move(item, goalX, goalY, filter)` (`filter(item, other)` returns `"slide"`, `"touch"`, `"cross"`, or `nil`/`false`)
+- **`lib.task`** — a coroutine that waits in **game hours** (needs the `"timers"` permission):
+  - `lib.task.spawn(fn, ...)` starts `fn` at once; it runs until it first waits.
+  - `lib.task.wait(hours)` (inside a task only) pauses it for that many game hours (at least 0.01), then it carries on. A script reads like a story:
+    `lib.task.spawn(function() say("Wait..."); lib.task.wait(2); say("Now!") end)`.
+  - Built on `after`: each waiting task holds one timer (the 64-timer cap, `timers.many` raises it) and each live coroutine counts about 256 KB toward the pack's 16 MB live-size limit, so keep to a few dozen tasks. An error inside a task reaches the timer that resumed it like any other pack error.
+  - **A task is not saved** (a coroutine is not plain data). Start tasks again in `on_load()`, and keep what must survive in `state`; for a single saved delay use `after_saved`.
 
 ---
 
