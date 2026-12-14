@@ -48,8 +48,18 @@ public sealed class WorldSnapshot : ITickSystem, ICombatHitObserver
     /// <summary>Queue a safe world action from PackHost (drained on the next SlowWorld simulation tick).</summary>
     public static void EnqueueAction(WorldAction action)
     {
+        if (Multiplayer.Joined) return;
         if (s_actions.Count >= MaxQueuedActions) return;
         s_actions.Enqueue(action);
+    }
+
+    /// <summary>A joined game: nothing read from an earlier world on this machine is shown as this one's, and nothing waits to be applied.</summary>
+    public static void Forget()
+    {
+        s_hours = null; s_cats = null; s_selected = null; s_camera = null;
+        s_squad = []; s_squadIds = []; s_scan = WorldScanSnapshot.Empty;
+        while (s_events.TryDequeue(out _)) { }
+        while (s_actions.TryDequeue(out _)) { }
     }
 
     /// <summary>Set from the interface each frame.</summary>

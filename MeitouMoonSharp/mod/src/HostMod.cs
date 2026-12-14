@@ -92,6 +92,7 @@ public sealed class HostMod : IMod, IScriptHost, IPackExtensionHost, IModDepende
             viewSize: () => (HudWindow.ViewWidth, HudWindow.ViewHeight));
         s_packs = packs;
         s_kl = klHost;
+        packs.WorldActionsOff = () => Multiplayer.Joined || !s_enabled;
         HudWindow.OnButtonClick = (owner, btnId) =>
         {
             packs.DispatchHudClick(owner, btnId);
@@ -120,6 +121,16 @@ public sealed class HostMod : IMod, IScriptHost, IPackExtensionHost, IModDepende
         PzaUi.Log = Line;
         PzaUi.EachFrame = () =>
         {
+            if (Multiplayer.Update(PzaUi.Player))
+            {
+                WorldSnapshot.Forget();
+                string? warn = Multiplayer.ParityWarning(context.Folder);
+                foreach (var l in warn is null ? new[] { "multiplayer: " + Multiplayer.Note } : new[] { "multiplayer: " + Multiplayer.Note, warn })
+                {
+                    Line(l);
+                    ReplWindow.Session!.Core.Out(l, Ink.Error);
+                }
+            }
             WorldSnapshot.SetSelection(PzaUi.SelectedCharacters());
             ReplWindow.EachFrame(Settings);
             BattleWindow.EachFrame();
@@ -138,6 +149,52 @@ public sealed class HostMod : IMod, IScriptHost, IPackExtensionHost, IModDepende
         foreach (var l in ReplKeys.Install(context.Harmony)) Line(l);
         ReplKeys.Pressed = ReplWindow.Toggle;
         ReplKeys.OnKeyDown = klHost.NotifyKeyDown;
+        if (!AdminCommand.Register(context, a => AdminCommand.Run(a, new Target(), HostVersion, Line)))
+            Line("no console commands in this Meitou (before 0.25.0): \"moonscript\" is not registered");
+    }
+
+    static bool s_enabled = true;
+    static IReadOnlyList<string> s_switchedOff = [];
+
+    /// <summary>What the "moonscript" console command acts on (interface side).</summary>
+    sealed class Target : AdminCommand.ITarget
+    {
+        public bool Enabled => s_enabled;
+        public bool HasInterface => PzaUi.Player is not null;
+        public int RunningPacks => s_packs?.List().Count(p => p.Running) ?? 0;
+        public int SavedEntries => s_store.Count;
+
+        public IReadOnlyList<string> PackLines() =>
+            s_packs?.List() is { Count: > 0 } list
+                ? list.Select(p => $"  {p.Manifest.Id} v{p.Manifest.Version}: {(p.Running ? "running" : p.Error is not null ? "error" : "stopped")}").ToList()
+                : ["no packs"];
+
+        public string SetEnabled(bool on)
+        {
+            if (on == s_enabled) return on ? "already on" : "already off";
+            s_enabled = on;
+            if (on) { int n = s_packs?.StartAgain(s_switchedOff).Count ?? 0; s_switchedOff = []; return $"on: {n} pack(s) restarted"; }
+            s_switchedOff = s_packs?.StopRunning() ?? [];
+            return $"off until restart: {s_switchedOff.Count} pack(s) stopped, Lua world actions refused";
+        }
+
+        public string Reset()
+        {
+            var running = s_packs?.StopRunning() ?? [];
+            int n = s_store.Count;
+            s_store.Replace([]);
+            int again = s_packs?.StartAgain(running).Count ?? 0;
+            return $"cleared {n} saved pack entr{(n == 1 ? "y" : "ies")}; {again} pack(s) restarted";
+        }
+
+        public string Reload()
+        {
+            var running = s_packs?.StopRunning() ?? [];
+            s_packs?.Discover();
+            return $"{s_packs?.StartAgain(running).Count ?? 0} of {running.Count} pack(s) restarted";
+        }
+
+        public string Disable(string pack) => s_packs?.Stop(pack).message ?? "packs are not enabled here";
     }
 
     /// <summary>Meitou 0.24.0+ ships its own KenshiLua runtime (VlcekM/MeitouClient#1494, Meitou.Lua): Moonscript's layer is retired there.</summary>

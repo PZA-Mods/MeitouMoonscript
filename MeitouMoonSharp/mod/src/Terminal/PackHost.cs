@@ -831,9 +831,12 @@ public sealed class PackHost
 
     // ---------------------------------------------------------------- world.control (0.4.0 rate-limited actuators)
 
+    /// <summary>True while Lua world actions must be refused here (a joined game): the Lua function answers false and nothing is queued.</summary>
+    public Func<bool>? WorldActionsOff { get; set; }
+
     bool TrySpendAction(PackState p)
     {
-        if (_enqueueAction is null) return false;
+        if (_enqueueAction is null || WorldActionsOff?.Invoke() == true) return false;
         if (p.ActionsThisTick >= MaxActionsPerTick) return false;
         p.ActionsThisTick++;
         return true;
