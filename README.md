@@ -1,5 +1,7 @@
 # MeitouMoonscript
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/V1V52D7I3O)
+
 ![MeitouMoonscript](docs/media/cover.jpg)
 
 > **Version 0.13.1** (multiplayer phase 1: a joined game refuses Lua world actions; `moonscript` console command) · Meitou `>=0.20.1` · ScriptHost API **1** · MoonSharp 3.0.0-beta.1 · Mod id `pza.moonscript`
