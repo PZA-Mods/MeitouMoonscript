@@ -235,7 +235,7 @@ public static class Access
     public static AccessTools.FieldRef<object, MyGuiScreenHost> FaithfulScreens = null!;
     public static FieldInfo Width = null!, Height = null!;
     public static PropertyInfo? UiEditing, TitleOpen;
-    public static AccessTools.FieldRef<object, Meitou.Game.Host.WorldSession>? Session;
+    public static PzaSessionGetter? Session;
     public static MethodInfo? SelectedIds;
 
     public static List<string> ResolveAll()
@@ -263,8 +263,7 @@ public static class Access
         SelectedIds = AccessTools.Method(PlayerInterface, "SelectedIds", Type.EmptyTypes);
         // optional (windows show everywhere without them): the title screen and the session, for InGame
         TitleOpen = AccessTools.Property(PlayerInterface, "TitleOpen") is { PropertyType: var tt } tp && tt == typeof(bool) ? tp : null;
-        Session = AccessTools.Field(PlayerInterface, "Session")?.FieldType == typeof(Meitou.Game.Host.WorldSession)
-            ? AccessTools.FieldRefAccess<Meitou.Game.Host.WorldSession>(PlayerInterface, "Session") : null;
+        Session = PzaSession.Bind(PlayerInterface); // a WorldSession field to 0.27.1-nightly.20261211.2, a ClientSession property after
         return missing;
     }
 
